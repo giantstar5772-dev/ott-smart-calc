@@ -1,0 +1,1456 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F2F4F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1115" media="(prefers-color-scheme: dark)">
+<meta name="description" content="OTT 스마트 절약 계산기 — 보고 싶은 OTT 조합을 고르면 지금 내는 돈과 스마트하게 바꿨을 때의 절약액을 바로 계산해 드려요. 돌려막기 3개월 플래너, 연간 손익분기, 해지 타이밍 팁, 어디서 볼까 작품 검색까지.">
+<title>OTT 스마트 절약 계산기</title>
+<style>
+/* OTT 스마트 절약 계산기
+   · 단일 HTML 완결 — 외부 요청 0, 서버 전송 0
+   · 선택한 OTT·등급은 localStorage(항목마다 1개 키), 탭 위치는 sessionStorage
+   · 2026-12-27 공식 안내 기준 요금 · 390px 모바일 우선 · 라이트/다크 모드 */
+
+:root{
+  --ground:#F2F4F7;
+  --card:#FFFFFF;
+  --fill:#F4F6F9;
+  --line:#E1E5EB;
+  --text:#15181D;
+  --text-2:#3D444E;
+  --quiet:#535B66;
+  --faint:#79808B;
+  --accent:#157A56;
+  --accent-ink:#0C4E37;
+  --accent-soft:#E3F2EC;
+  --on-accent:#FFFFFF;
+  --kakao:#FEE500;
+  --kakao-ink:#191600;
+  --radius:22px;
+  --shadow:0 1px 2px rgba(16,24,40,.05), 0 8px 24px rgba(16,24,40,.06);
+  --font:'Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --ground:#0E1115;
+    --card:#181C22;
+    --fill:#22272F;
+    --line:#2E343D;
+    --text:#F2F4F7;
+    --text-2:#D2D8E0;
+    --quiet:#AEB6C2;
+    --faint:#858D99;
+    --accent:#6FD4AE;
+    --accent-ink:#B4EBD9;
+    --accent-soft:rgba(111,212,174,.14);
+    --on-accent:#0B2A20;
+    --shadow:none;
+  }
+}
+
+*,*::before,*::after{box-sizing:border-box;}
+html{
+  font-size:16px;
+  background:var(--ground);
+  color-scheme:light dark;
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+}
+body{
+  margin:0;
+  min-height:100dvh;
+  background:var(--ground);
+  color:var(--text);
+  font-family:var(--font);
+  font-size:1rem;
+  line-height:1.5;
+  word-break:keep-all;
+  overflow-wrap:break-word;
+  -webkit-font-smoothing:antialiased;
+  -webkit-tap-highlight-color:transparent;
+}
+a{color:inherit;-webkit-tap-highlight-color:transparent;}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;}
+input,textarea{font:inherit;}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:14px;}
+[hidden]{display:none !important;}
+
+.wrap{
+  width:100%;
+  max-width:520px;
+  margin:0 auto;
+  padding:calc(16px + env(safe-area-inset-top)) 16px calc(118px + env(safe-area-inset-bottom));
+}
+
+/* ── 머리말 ─────────────────────────────── */
+.from{
+  display:flex;align-items:center;gap:6px;margin:0 2px;
+  font-size:.82rem;font-weight:600;color:var(--quiet);
+}
+.from .kt{font-size:1rem;font-weight:900;line-height:1;letter-spacing:-.08em;color:#E60012;}
+h1{
+  margin:8px 2px 0;font-size:1.66rem;line-height:1.24;font-weight:800;
+  letter-spacing:-.03em;text-wrap:balance;
+}
+.lede{margin:8px 2px 0;font-size:.92rem;line-height:1.55;color:var(--quiet);}
+
+/* ── 탭 ─────────────────────────────── */
+.tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:5px;
+  margin-top:16px;padding:5px;border-radius:16px;background:var(--fill);
+}
+.tab{
+  min-height:46px;padding:6px 4px;border:0;border-radius:12px;background:transparent;
+  font-size:.84rem;font-weight:700;letter-spacing:-.02em;color:var(--quiet);line-height:1.3;
+}
+.tab[aria-selected="true"]{background:var(--card);color:var(--text);box-shadow:var(--shadow);}
+
+/* ── 결과 카드 ─────────────────────────────── */
+.result-card{
+  margin-top:14px;padding:16px;border-radius:var(--radius);background:var(--card);
+  border:1px solid var(--line);box-shadow:var(--shadow);
+}
+.rc-top{display:flex;justify-content:space-between;align-items:center;font-size:.82rem;font-weight:700;color:var(--quiet);}
+.rc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
+.rc-cell{padding:12px;border-radius:16px;background:var(--fill);min-width:0;}
+.rc-cell.smart{background:var(--accent-soft);}
+.rc-label{font-size:.76rem;font-weight:700;color:var(--quiet);}
+.rc-cell.smart .rc-label{color:var(--accent-ink);}
+.rc-amount{
+  margin-top:2px;font-size:clamp(1.18rem,5.1vw,1.5rem);line-height:1.25;font-weight:800;
+  letter-spacing:-.035em;white-space:nowrap;
+}
+.rc-sub{margin-top:2px;font-size:.72rem;line-height:1.4;color:var(--quiet);}
+.rc-cell.smart .rc-sub{color:var(--accent-ink);}
+.rc-save{
+  margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--accent);
+  color:var(--on-accent);font-size:1.02rem;font-weight:800;letter-spacing:-.02em;
+  text-align:center;line-height:1.35;
+}
+.rc-save.idle{background:var(--fill);color:var(--quiet);font-size:.88rem;font-weight:700;}
+.rc-note{margin:10px 2px 0;font-size:.76rem;line-height:1.5;color:var(--quiet);}
+
+/* ── 섹션 제목 ─────────────────────────────── */
+.sec-title{
+  display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;
+  margin:22px 2px 0;font-size:1.08rem;font-weight:800;letter-spacing:-.02em;
+}
+.sec-hint{font-size:.78rem;font-weight:600;color:var(--quiet);}
+
+/* ── OTT 서비스 카드 ─────────────────────────────── */
+.service-list{display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px;}
+.svc{
+  border:1.5px solid var(--line);border-radius:20px;background:var(--card);
+  transition:border-color .15s, background-color .15s;
+  min-width:0;
+}
+.svc.sel{border-color:var(--accent);background:var(--accent-soft);}
+.svc-main{
+  display:flex;align-items:center;gap:10px;width:100%;min-height:56px;
+  padding:12px 14px;border:0;background:transparent;text-align:left;
+}
+.svc-name{font-size:1.04rem;font-weight:800;letter-spacing:-.02em;}
+.svc-sum{margin-left:auto;font-size:.82rem;font-weight:600;color:var(--quiet);white-space:nowrap;}
+.svc.sel .svc-sum{color:var(--accent-ink);}
+.svc-mark{
+  flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--line);
+  display:grid;place-items:center;font-size:.8rem;font-weight:900;line-height:1;
+  color:transparent;background:transparent;
+}
+.svc.sel .svc-mark{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+.tier-row{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px;}
+.chip{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+  min-height:46px;padding:6px 11px;border-radius:12px;border:1.5px solid var(--line);
+  background:var(--card);font-size:.82rem;font-weight:700;line-height:1.25;text-align:left;
+  color:var(--text-2);
+}
+.chip small{font-size:.72rem;font-weight:600;color:var(--quiet);}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent);}
+.chip[aria-pressed="true"] small{color:var(--on-accent);opacity:.92;}
+.svc-note{margin:0;padding:0 14px 12px;font-size:.76rem;line-height:1.5;color:var(--quiet);}
+.svc.sel .svc-note{color:var(--accent-ink);}
+
+/* ── 절약 전략 카드 ─────────────────────────────── */
+.strategies{display:grid;gap:10px;margin-top:10px;}
+.strat{padding:16px;border-radius:20px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);min-width:0;}
+.strat h3{margin:0;font-size:.96rem;font-weight:800;letter-spacing:-.01em;}
+.strat .num{margin-top:8px;font-size:1.1rem;line-height:1.35;font-weight:800;letter-spacing:-.02em;}
+.strat .num b{color:var(--accent);font-weight:800;}
+.strat .num small{display:block;margin-top:2px;font-size:.84rem;font-weight:700;color:var(--quiet);}
+.strat p{margin:6px 0 0;font-size:.83rem;line-height:1.55;color:var(--quiet);}
+.strat ul{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none;}
+.strat li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.82rem;line-height:1.45;color:var(--text-2);}
+.strat li b{font-weight:700;color:var(--text);}
+.strat li span{flex:none;font-weight:700;white-space:nowrap;color:var(--accent-ink);}
+.go{
+  width:100%;min-height:46px;margin-top:10px;padding:8px 12px;border-radius:13px;
+  border:1.5px solid var(--accent);background:transparent;font-size:.86rem;font-weight:700;color:var(--accent-ink);
+}
+.strat details{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;}
+.strat summary{min-height:32px;font-size:.82rem;font-weight:700;color:var(--accent-ink);cursor:pointer;}
+.kt-list{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px;}
+.kt-list li{display:block;font-size:.78rem;line-height:1.5;color:var(--quiet);}
+.kt-list li b{color:var(--text-2);}
+
+/* ── 영수증 카드 ─────────────────────────────── */
+.receipt-card{
+  margin-top:14px;padding:16px;border-radius:20px;border:1px solid var(--line);
+  background:var(--card);box-shadow:var(--shadow);
+}
+.receipt-card h3{margin:0;font-size:1rem;font-weight:800;letter-spacing:-.01em;}
+.receipt-card > p{margin:6px 0 0;font-size:.83rem;line-height:1.55;color:var(--quiet);}
+.btn-primary{
+  width:100%;min-height:52px;margin-top:12px;padding:10px 14px;border:0;border-radius:16px;
+  background:var(--accent);color:var(--on-accent);font-size:.98rem;font-weight:800;letter-spacing:-.01em;
+}
+.btn-primary:active{transform:translateY(1px);}
+.btn-ghost{
+  display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin-top:8px;
+  padding:8px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--fill);
+  color:var(--text);font-size:.88rem;font-weight:700;text-decoration:none;text-align:center;
+}
+.receipt-status{margin:8px 2px 0;font-size:.78rem;line-height:1.5;color:var(--accent-ink);font-weight:600;}
+#receiptWrap{margin-top:12px;}
+#receiptCanvas{display:block;width:100%;max-width:420px;height:auto;margin:0 auto;border-radius:16px;border:1px solid var(--line);}
+.share-box{margin-top:12px;}
+.share-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.84rem;font-weight:700;color:var(--text-2);}
+.share-head button{
+  min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);
+  background:var(--fill);font-size:.82rem;font-weight:700;color:var(--text);
+}
+#shareText{
+  display:block;width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;
+  border:1px solid var(--line);background:var(--fill);color:var(--text);
+  font-size:.82rem;line-height:1.55;resize:none;
+}
+.copy-status{margin:6px 2px 0;font-size:.76rem;color:var(--accent-ink);font-weight:600;min-height:1.2em;}
+
+/* ── 스마트 탭 카드 ─────────────────────────────── */
+.card{
+  margin-top:12px;padding:16px;border-radius:20px;border:1px solid var(--line);
+  background:var(--card);box-shadow:var(--shadow);
+}
+.card:first-of-type{margin-top:14px;}
+.card h2{margin:0;font-size:1.06rem;line-height:1.35;font-weight:800;letter-spacing:-.02em;}
+.card-sub{margin:6px 0 0;font-size:.83rem;line-height:1.55;color:var(--quiet);}
+.empty{margin:10px 0 0;font-size:.86rem;line-height:1.6;color:var(--quiet);}
+.linkbtn{
+  min-height:44px;padding:0 14px;margin-left:4px;border-radius:12px;border:1.5px solid var(--accent);
+  background:transparent;font-size:.84rem;font-weight:700;color:var(--accent-ink);
+}
+
+.month{margin-top:10px;padding:12px 14px;border-radius:16px;background:var(--fill);}
+.month-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.86rem;font-weight:800;}
+.month-head b{color:var(--accent-ink);white-space:nowrap;}
+.month-items{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+.pill{
+  display:inline-flex;align-items:baseline;gap:4px;padding:6px 11px;border-radius:999px;
+  background:var(--card);border:1px solid var(--line);font-size:.8rem;font-weight:700;
+}
+.pill small{font-size:.72rem;font-weight:600;color:var(--quiet);}
+.month-tip{margin:8px 0 0;font-size:.75rem;line-height:1.5;color:var(--quiet);}
+.plan-total{
+  margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--accent-soft);
+  font-size:.84rem;line-height:1.6;color:var(--text-2);
+}
+.plan-total b{display:block;font-size:1rem;color:var(--accent-ink);}
+.plan-total .line{display:flex;justify-content:space-between;gap:8px;}
+
+.be-block{margin-top:14px;}
+.be-block:first-of-type{margin-top:12px;}
+.be-block h3{margin:0 0 4px;font-size:.9rem;font-weight:800;letter-spacing:-.01em;}
+.be-row{
+  display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+  padding:10px 0;border-top:1px solid var(--line);
+}
+.be-main{font-size:.82rem;line-height:1.45;color:var(--quiet);min-width:0;}
+.be-main b{font-weight:800;color:var(--text);margin-right:4px;}
+.be-main small{display:block;font-size:.75rem;color:var(--quiet);margin-top:2px;}
+.be-gap{flex:none;text-align:right;font-size:.86rem;font-weight:800;color:var(--accent-ink);white-space:nowrap;}
+.be-gap small{display:block;font-size:.72rem;font-weight:600;color:var(--quiet);}
+.be-gap.mute{font-weight:700;color:var(--quiet);font-size:.78rem;white-space:normal;max-width:46%;}
+.be-foot{margin:10px 0 0;font-size:.75rem;line-height:1.5;color:var(--quiet);}
+
+.tips{margin-top:8px;}
+.tip{display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--line);}
+.tip:first-child{border-top:0;padding-top:6px;}
+.tip-num{flex:none;width:22px;font-size:.94rem;font-weight:800;color:var(--accent);line-height:1.45;}
+.tip-body{min-width:0;}
+.tip h3{margin:0;font-size:.93rem;line-height:1.4;font-weight:800;letter-spacing:-.01em;}
+.tip p{margin:4px 0 0;font-size:.82rem;line-height:1.58;color:var(--quiet);}
+.tip p b{color:var(--text-2);font-weight:700;}
+
+.field label{display:block;margin-top:12px;font-size:.82rem;font-weight:700;color:var(--text-2);}
+#titleInput{
+  width:100%;min-height:50px;margin-top:6px;padding:10px 14px;border-radius:14px;
+  border:1.5px solid var(--line);background:var(--fill);color:var(--text);font-size:1rem;
+}
+#titleInput::placeholder{color:var(--faint);}
+.search-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;}
+.search-btn{
+  display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 10px;
+  border-radius:14px;border:1.5px solid var(--accent);background:transparent;
+  font-size:.88rem;font-weight:800;line-height:1.3;text-align:center;text-decoration:none;color:var(--accent-ink);
+}
+.search-hint{margin:8px 0 0;font-size:.78rem;line-height:1.5;color:var(--accent-ink);font-weight:600;}
+.mini-note{margin:6px 0 0;font-size:.77rem;line-height:1.5;color:var(--quiet);}
+
+/* ── 매장 CTA ─────────────────────────────── */
+.cta{
+  margin-top:22px;padding:18px;border-radius:var(--radius);border:1px solid var(--line);
+  background:var(--card);
+}
+.cta h2{margin:0;font-size:1.06rem;font-weight:800;letter-spacing:-.02em;}
+.cta p{margin:6px 0 0;font-size:.84rem;line-height:1.55;color:var(--quiet);}
+.cta-btns{display:grid;gap:8px;margin-top:12px;}
+.cta-kakao{
+  display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 12px;
+  border-radius:14px;background:var(--kakao);color:var(--kakao-ink);font-size:.95rem;font-weight:800;
+  text-decoration:none;text-align:center;
+}
+.cta-tel{
+  display:flex;align-items:center;justify-content:center;min-height:52px;padding:8px 12px;
+  border-radius:14px;border:1.5px solid var(--line);background:var(--fill);
+  font-size:.98rem;font-weight:800;text-decoration:none;color:var(--text);
+}
+
+.disclaimer{
+  margin:18px 4px 0;font-size:.76rem;line-height:1.55;color:var(--quiet);text-align:center;
+}
+
+/* ── 하단 고정 미니바 ─────────────────────────────── */
+.mini-bar{
+  position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:30;
+  display:flex;align-items:center;gap:10px;
+  width:min(100% - 24px, 500px);padding:10px 10px 10px 16px;
+  border-radius:18px;background:var(--accent);color:var(--on-accent);
+  box-shadow:0 10px 30px rgba(0,0,0,.22);
+}
+.mini-txt{flex:1;min-width:0;font-size:.8rem;font-weight:700;line-height:1.35;}
+.mini-txt b{font-size:.98rem;font-weight:800;}
+.mini-btn{
+  flex:none;min-height:44px;padding:0 14px;border:0;border-radius:12px;
+  background:var(--card);color:var(--text);font-size:.84rem;font-weight:800;
+}
+
+/* ── 넓은 화면 ─────────────────────────────── */
+@media (min-width:560px){
+  .cta-btns{grid-template-columns:1.25fr 1fr;}
+}
+@media (min-width:720px){
+  .wrap{max-width:880px;padding-left:24px;padding-right:24px;}
+  .service-list{grid-template-columns:1fr 1fr;}
+  .strategies{grid-template-columns:1fr 1fr 1fr;}
+  .rc-grid{grid-template-columns:1fr 1fr;gap:12px;}
+  .search-btns{grid-template-columns:1fr 1fr;}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="from"><span class="kt">KT</span> 제일서비스통신 신방점</div>
+    <h1>OTT 스마트 절약 계산기</h1>
+    <p class="lede">보고 싶은 OTT를 톡톡 고르면, 지금 내는 돈과 스마트 절약액을 바로 계산해 드려요.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="OTT 절약 메뉴">
+    <button class="tab" id="tab-calc" type="button" role="tab" aria-selected="true" aria-controls="panel-calc">💸 내 OTT 조합 계산기</button>
+    <button class="tab" id="tab-tips" type="button" role="tab" aria-selected="false" aria-controls="panel-tips" tabindex="-1">🧠 스마트하게 OTT 쓰기</button>
+  </div>
+
+  <!-- ════════════ 탭 1: 계산기 ════════════ -->
+  <section id="panel-calc" role="tabpanel" aria-labelledby="tab-calc">
+
+    <div class="result-card" id="resultCard" aria-live="polite">
+      <div class="rc-top"><span>내 OTT 조합</span><span id="rcCount">0개 선택</span></div>
+      <div class="rc-grid">
+        <div class="rc-cell">
+          <div class="rc-label">지금 그대로 월 총액</div>
+          <div class="rc-amount" id="rcNow">—</div>
+          <div class="rc-sub" id="rcNowYear">월간 결제 기준</div>
+        </div>
+        <div class="rc-cell smart">
+          <div class="rc-label">스마트 절약 조합 예상</div>
+          <div class="rc-amount" id="rcSmart">—</div>
+          <div class="rc-sub" id="rcSmartYear">연간·묶음 기준</div>
+        </div>
+      </div>
+      <div class="rc-save idle" id="rcSave">보고 싶은 OTT를 아래에서 골라 보세요</div>
+      <p class="rc-note" id="rcNote" hidden></p>
+    </div>
+
+    <h2 class="sec-title">보고 싶은 OTT <span class="sec-hint">카드를 누르면 선택 · 등급도 바꿔 보세요</span></h2>
+    <div class="service-list" id="serviceList"></div>
+
+    <h2 class="sec-title">자동 추천 절약 전략 3가지</h2>
+    <div class="strategies">
+      <section class="strat" id="strat1">
+        <h3>① 광고형 · 연간 전환</h3>
+        <div class="num" id="strat1Num">OTT를 고르면 계산해 드려요</div>
+        <p id="strat1Desc"></p>
+        <ul id="strat1List"></ul>
+      </section>
+
+      <section class="strat" id="strat2">
+        <h3>② OTT 돌려막기 (매달 1~2개)</h3>
+        <div class="num" id="strat2Num">OTT를 고르면 계산해 드려요</div>
+        <p id="strat2Desc"></p>
+        <button class="go" id="strat2Btn" type="button" hidden>3개월 로테이션 플래너 보기 →</button>
+      </section>
+
+      <section class="strat" id="strat3">
+        <h3>③ KT 구독 · 초이스 요금제 확인</h3>
+        <div class="num" id="strat3Num">OTT를 고르면 확인해 드려요</div>
+        <p id="strat3Desc"></p>
+        <ul id="strat3List"></ul>
+        <details>
+          <summary>KT 구독 할인 표 보기 (2026-12 확인)</summary>
+          <ul class="kt-list">
+            <li><b>티빙</b> 광고형 5,000 · 베이직 8,500 · 스탠다드 12,500 · 프리미엄 16,000원</li>
+            <li><b>유튜브 프리미엄</b> 13,900 · 라이트 8,000원</li>
+            <li><b>디즈니+</b> 스탠다드 10,500 · 프리미엄 15,500원 <small>(가입 화면 금액 확인)</small></li>
+            <li><b>넷플릭스</b> 스탠다드 12,500원</li>
+            <li><b>초이스 요금제</b>(월 90,000원~): OTT 1개 포함 — 초이스90·110 넷플릭스 광고형 / 초이스130 넷플릭스 스탠다드 / 초이스 디즈니+ 스탠다드 / 초이스 유튜브 프리미엄 라이트(+4,450원이면 프리미엄) / 초이스 티빙·지니·밀리</li>
+            <li>웨이브·왓챠·쿠팡플레이는 확인된 KT 본사 할인 상품이 없어요 — KT 앱·매장 상담 추천</li>
+          </ul>
+        </details>
+      </section>
+    </div>
+
+    <section class="receipt-card" id="receiptCard">
+      <h3>내 절약 영수증 만들기</h3>
+      <p>지금 조합 그대로 <b>1080×1350</b> 영수증 이미지를 만들어 저장하거나 공유 문구로 보내 보세요.</p>
+      <button class="btn-primary" id="receiptBtn" type="button">영수증 이미지 저장 (1080×1350)</button>
+      <p class="receipt-status" id="receiptStatus" aria-live="polite"></p>
+      <div id="receiptWrap" hidden>
+        <canvas id="receiptCanvas" width="1080" height="1350" aria-label="OTT 절약 영수증 미리보기"></canvas>
+        <a class="btn-ghost" id="dlLink" download="ott_smart_receipt.png" href="#">이미지 다시 저장하기</a>
+      </div>
+      <div class="share-box">
+        <div class="share-head"><span>공유 문구</span><button id="copyShareBtn" type="button">공유 문구 복사</button></div>
+        <textarea id="shareText" rows="5" readonly aria-label="공유 문구"></textarea>
+        <p class="copy-status" id="copyStatus" aria-live="polite"></p>
+      </div>
+    </section>
+  </section>
+
+  <!-- ════════════ 탭 2: 스마트하게 OTT 쓰기 ════════════ -->
+  <section id="panel-tips" role="tabpanel" aria-labelledby="tab-tips" hidden>
+
+    <section class="card" id="plannerCard">
+      <h2>① 돌려막기 3개월 로테이션 플래너</h2>
+      <p class="card-sub" id="plannerSub">고른 OTT를 매달 1~2개씩 나눠 배치했어요. 이번 달 결제일 전에 해지 예약하면 다음 달 요금이 빠지지 않아요.</p>
+      <div id="plannerBody"></div>
+    </section>
+
+    <section class="card" id="breakevenCard">
+      <h2>② 광고형 vs 스탠다드 vs 연간 손익분기 체크</h2>
+      <p class="card-sub">내가 고른 조합을 기준으로, 등급을 내리거나 연간으로 바꿨을 때 얼마를 아끼는지 확인해 보세요.</p>
+      <div class="be-block">
+        <h3>광고형 vs 광고 없는 등급</h3>
+        <div id="adRows"></div>
+      </div>
+      <div class="be-block">
+        <h3>연간 결제 손익분기</h3>
+        <div id="annualRows"></div>
+      </div>
+      <p class="be-foot">연간권은 중도 해지하면 할인 전 월 정가로 쓴 기간을 정산해요(티빙·웨이브). 왓챠 12개월권은 위약금이 붙어요. 1년을 채워 볼게 확실할 때만 연간으로 가세요.</p>
+    </section>
+
+    <section class="card" id="tipsCard">
+      <h2>③ 해지 타이밍 5초 팁</h2>
+      <p class="card-sub">해지 버튼 누르는 순간 바로 끊기는지 헷갈린다면, 이 5가지만 기억하세요.</p>
+      <div class="tips">
+        <div class="tip">
+          <div class="tip-num">1</div>
+          <div class="tip-body">
+            <h3>가입하자마자 해지 예약해도 돼요</h3>
+            <p>월 정기결제는 해지해도 <b>이번 결제 주기가 끝날 때까지 그대로 시청</b>할 수 있어요(넷플릭스·티빙·웨이브·디즈니+·유튜브 프리미엄 공통). 다음 결제일 전에 미리 해지해 두면 다음 달 요금이 빠지지 않아요.</p>
+          </div>
+        </div>
+        <div class="tip">
+          <div class="tip-num">2</div>
+          <div class="tip-body">
+            <h3>연간권은 '10개월 넘게' 볼 때만</h3>
+            <p>티빙·웨이브·디즈니+ 연간권은 월간 결제 <b>약 10개월치</b> 가격이에요. 10개월을 넘겨 볼 거라면 연간이 이득, 그 전에 그만둘 것 같으면 월간이 나아요. 중도 해지하면 할인 전 정가 기준으로 정산해요.</p>
+          </div>
+        </div>
+        <div class="tip">
+          <div class="tip-num">3</div>
+          <div class="tip-body">
+            <h3>유튜브 프리미엄은 '일시중지'가 돼요</h3>
+            <p>결제 주기 종료 후 <b>1~6개월</b> 동안 요금 없이 멈출 수 있어요(Apple 결제·연간 요금제는 불가). 아이폰 앱 결제(19,500원) 대신 사파리에서 웹 가입하면 <b>14,900원</b>, 라이트는 10,900원 → <b>8,500원</b>이에요.</p>
+          </div>
+        </div>
+        <div class="tip">
+          <div class="tip-num">4</div>
+          <div class="tip-body">
+            <h3>앱 결제 말고 웹에서 가입하세요</h3>
+            <p>티빙 스탠다드 앱 15,500원 vs <b>웹 13,500원</b> · 프리미엄 19,500원 vs <b>17,000원</b>. 왓챠 베이직 앱 9,500원 vs <b>웹 7,900원</b>. 이미 앱으로 결제 중이면 남은 기간 끝난 뒤 웹에서 다시 가입하면 돼요.</p>
+          </div>
+        </div>
+        <div class="tip">
+          <div class="tip-num">5</div>
+          <div class="tip-body">
+            <h3>해지는 '결제한 곳'에서, 결제일 하루 전까지</h3>
+            <p>앱스토어·구글플레이 결제는 <b>Apple·Google 구독 메뉴</b>에서, KT 결합은 <b>KT 앱</b>에서 해지해야 해요. 웨이브는 결제일 전날까지 해지해야 다음 결제가 빠져요. 앱 삭제·로그아웃은 해지가 아니에요.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="searchCard">
+      <h2>④ 어디서 볼까? 작품 검색 바로가기</h2>
+      <p class="card-sub">보고 싶은 작품이 어느 OTT에 있는지 1초 만에 확인하고, 그 달만 가입한 뒤 해지 예약하세요.</p>
+      <div class="field">
+        <label for="titleInput">작품 제목</label>
+        <input id="titleInput" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="예: 오징어 게임" maxlength="60">
+      </div>
+      <div class="search-btns">
+        <a class="search-btn" id="linkKino" href="https://m.kinolights.com/" target="_blank" rel="noopener noreferrer">키노라이츠에서 찾기</a>
+        <a class="search-btn" id="linkJW" href="https://www.justwatch.com/kr" target="_blank" rel="noopener noreferrer">JustWatch에서 찾기</a>
+      </div>
+      <p class="search-hint" id="searchHint">작품 제목을 입력하면 검색 결과로 바로 열려요</p>
+      <p class="mini-note">키노라이츠·JustWatch 공식 검색 페이지가 새 창에서 열려요. 검색 결과에서 어느 OTT에 있는지 확인한 뒤, 그 작품이 있는 OTT만 골라 보세요. 따로 실시간 API를 쓰지 않아 항상 최신 정보를 볼 수 있어요.</p>
+    </section>
+  </section>
+
+  <!-- ════════════ 매장 CTA ════════════ -->
+  <section class="cta">
+    <h2>KT 요금제+OTT 묶어서 더 줄이는 법</h2>
+    <p>내 요금제에 따라 KT 구독·초이스 요금제로 OTT를 더 싸게 쓸 수 있어요. 지금 쓰는 요금제와 OTT 조합을 알려 주시면 가장 저렴한 방법을 찾아 드려요.</p>
+    <div class="cta-btns">
+      <a class="cta-kakao" href="https://pf.kakao.com/_bYsxaX" target="_blank" rel="noopener noreferrer">카카오채널로 물어보기</a>
+      <a class="cta-tel" href="tel:041-571-0001">041-571-0001 전화</a>
+    </div>
+  </section>
+
+  <p class="disclaimer">2026-12-27 공식 안내 기준 · 요금은 변동될 수 있어 최종 확인은 각 앱에서 해 주세요</p>
+</div>
+
+<div class="mini-bar" id="miniBar" aria-live="polite">
+  <div class="mini-txt" id="miniTxt">보고 싶은 OTT를 골라 보세요</div>
+  <button class="mini-btn" id="miniBtn" type="button">영수증</button>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var LS = 'ott-smart-calc.v1.';
+  var SS = 'ott-smart-calc.v1.';
+  var PAGES_URL = 'https://giantstar5772-dev.github.io/ott-smart-calc/';
+  var DEFAULT_SEL = { netflix:'std', tving:'std', wavve:'std' };
+
+  /* ── 2026-12-27 공식 안내 기준 요금 (웹 결제 · 부가세 포함) ───────── */
+  var SERVICES = [
+    { id:'netflix', name:'넷플릭스', def:'std',
+      note:'연간 요금제 없음 · 추가 회원 1명당 월 4,000원(광고 포함) / 5,000원(광고 없음)',
+      tiers:[
+        { id:'ad',   name:'광고형 스탠다드', short:'광고형',   monthly:7000,  annual:null,  ad:true, desc:'1080p · 동시 2대 · 광고' },
+        { id:'std',  name:'스탠다드',       short:'스탠다드', monthly:13500, annual:null,  desc:'1080p · 동시 2대' },
+        { id:'prem', name:'프리미엄',       short:'프리미엄', monthly:17000, annual:null,  desc:'4K · 동시 4대' }
+      ] },
+    { id:'tving', name:'티빙', def:'std',
+      note:'웹 결제 기준 · 앱 인앱결제는 월 800~2,500원 더 비쌈 · 연간권은 웹에서만 구매',
+      tiers:[
+        { id:'ad',    name:'광고형 스탠다드', short:'광고형',   monthly:5500,  annual:null,   ad:true },
+        { id:'basic', name:'베이직',         short:'베이직',   monthly:9500,  annual:95000 },
+        { id:'std',   name:'스탠다드',       short:'스탠다드', monthly:13500, annual:135000 },
+        { id:'prem',  name:'프리미엄',       short:'프리미엄', monthly:17000, annual:169000 }
+      ] },
+    { id:'wavve', name:'웨이브', def:'std',
+      note:'웹 결제 기준 · 12월 한정 12개월권 세일(~12/31): 광고형 49,900 · 스탠다드 77,000 · 프리미엄 99,000원',
+      tiers:[
+        { id:'ad',    name:'광고형 스탠다드', short:'광고형',   monthly:5500,  annual:null,   ad:true },
+        { id:'basic', name:'베이직',         short:'베이직',   monthly:7900,  annual:79000 },
+        { id:'std',   name:'스탠다드',       short:'스탠다드', monthly:10900, annual:109000 },
+        { id:'prem',  name:'프리미엄',       short:'프리미엄', monthly:13900, annual:139000 }
+      ] },
+    { id:'disney', name:'디즈니+', def:'std',
+      note:'2026-11-10 신규 가입가 기준 · 이전부터 구독 중이면 기존 요금이 유지될 수 있어요',
+      tiers:[
+        { id:'ad',   name:'광고형 스탠다드', short:'광고형',   monthly:7000,  annual:null,   ad:true },
+        { id:'std',  name:'스탠다드',       short:'스탠다드', monthly:11500, annual:115000 },
+        { id:'prem', name:'프리미엄',       short:'프리미엄', monthly:16500, annual:165000 }
+      ] },
+    { id:'coupang', name:'쿠팡플레이', def:'wow',
+      note:'와우 멤버십에 쿠팡플레이 포함(광고 있음 · 동시 2대) · 쿠팡 회원은 광고 보며 무료 시청 · 광고 제거 프리미엄 패스는 결제 화면 금액 확인',
+      tiers:[
+        { id:'wow', name:'와우 멤버십', short:'와우 멤버십', monthly:7890, annual:null }
+      ] },
+    { id:'watcha', name:'왓챠', def:'basic',
+      note:'웹 결제 기준 · 앱스토어 결제는 베이직 9,500원 · 12개월권 금액은 결제 화면 확인',
+      tiers:[
+        { id:'basic', name:'베이직',   short:'베이직',   monthly:7900,  annual:null },
+        { id:'prem',  name:'프리미엄', short:'프리미엄', monthly:12900, annual:null }
+      ] },
+    { id:'youtube', name:'유튜브 프리미엄', def:'prem',
+      note:'웹·안드로이드 기준 · 아이폰 앱 결제는 프리미엄 19,500원 / 라이트 10,900원 · 가족·학생·연간 요금제 없음',
+      tiers:[
+        { id:'lite',  name:'프리미엄 라이트', short:'라이트',   monthly:8500,  annual:null },
+        { id:'prem',  name:'프리미엄',       short:'프리미엄', monthly:14900, annual:null },
+        { id:'music', name:'뮤직 프리미엄',   short:'뮤직',     monthly:11990, annual:null }
+      ] }
+  ];
+
+  var BY_ID = {};
+  SERVICES.forEach(function(s){ BY_ID[s.id] = s; });
+
+  // 티빙·웨이브 더블 이용권 (웹 월 요금)
+  var DOUBLE = { ad:7000, basic:13500, std:15000, prem:19500 };
+  var TVD_PRICE = 18000;   // 티빙 스탠다드 + 디즈니+ 스탠다드
+  var PACK3_PRICE = 21500; // 티빙 스탠다드 + 웨이브 스탠다드 + 디즈니+ 스탠다드
+
+  // KT 구독 부가서비스 확인된 월 요금 (2026-12 확인)
+  var KT = {
+    netflix:{ std:12500 },
+    tving:{ ad:5000, basic:8500, std:12500, prem:16000 },
+    disney:{ std:10500, prem:15500 },
+    youtube:{ lite:8000, prem:13900 }
+  };
+  var KT_UNAVAILABLE = { wavve:true, watcha:true, coupang:true };
+
+  var state = { sel:{}, isDefault:false };
+
+  /* ── 유틸 ─────────────── */
+  function $(id){ return document.getElementById(id); }
+  function fmt(n){ return Math.round(n).toLocaleString('ko-KR'); }
+  function won(n){ return fmt(n) + '원'; }
+  function tierOf(sid, tid){
+    var s = BY_ID[sid];
+    for (var i=0;i<s.tiers.length;i++) if (s.tiers[i].id === tid) return s.tiers[i];
+    for (var j=0;j<s.tiers.length;j++) if (s.tiers[j].id === s.def) return s.tiers[j];
+    return s.tiers[0];
+  }
+  function adTierOf(svc){
+    for (var i=0;i<svc.tiers.length;i++) if (svc.tiers[i].ad) return svc.tiers[i];
+    return null;
+  }
+  function labelOf(svc, tier){
+    if (!tier.short) return svc.name;
+    return svc.name.indexOf(tier.short) !== -1 ? svc.name : (svc.name + ' ' + tier.short);
+  }
+  function rankOf(tid){ return ({ad:0, basic:1, std:2, prem:3})[tid]; }
+
+  /* ── 상태 저장/불러오기 ─────────────── */
+  function loadState(){
+    var any = false;
+    SERVICES.forEach(function(s){
+      var v = null;
+      try { v = localStorage.getItem(LS + 'svc.' + s.id); } catch(e){}
+      if (v) {
+        for (var i=0;i<s.tiers.length;i++) if (s.tiers[i].id === v) { state.sel[s.id] = v; any = true; }
+      }
+    });
+    var touched = null;
+    try { touched = localStorage.getItem(LS + 'touched'); } catch(e){}
+    if (!any && !touched) {
+      Object.keys(DEFAULT_SEL).forEach(function(k){ state.sel[k] = DEFAULT_SEL[k]; });
+      state.isDefault = true;
+    }
+  }
+  function saveState(){
+    SERVICES.forEach(function(s){
+      try {
+        if (state.sel[s.id]) localStorage.setItem(LS + 'svc.' + s.id, state.sel[s.id]);
+        else localStorage.removeItem(LS + 'svc.' + s.id);
+      } catch(e){}
+    });
+    try { localStorage.setItem(LS + 'touched', '1'); } catch(e){}
+    state.isDefault = false;
+  }
+
+  /* ── 계산 ─────────────── */
+  function buildPlanner(items){
+    var n = items.length;
+    if (n === 0) return { months:[], avg:0, total3:0 };
+    if (n <= 2) {
+      var same = items.slice();
+      var t3 = items.reduce(function(a,i){ return a + i.monthly*3; }, 0);
+      return { months:[same.slice(), same.slice(), same.slice()], avg: Math.round(t3/3), total3:t3 };
+    }
+    var order = items.slice().sort(function(a,b){ return (b.monthly - a.monthly) || (a.order - b.order); });
+    var months = [[], [], []];
+    var counts = {};
+    order.forEach(function(i){ counts[i.sid] = 0; });
+    var idx = 0;
+    // 1차: 모든 OTT를 빠짐없이 한 번씩, 달마다 최대 2개
+    for (var m=0; m<3 && idx<order.length; m++){
+      while (months[m].length < 2 && idx < order.length){
+        var it = order[idx++];
+        months[m].push(it); counts[it.sid] = 1;
+      }
+    }
+    // 7개처럼 남으면 가장 적은 달에 넣기
+    while (idx < order.length){
+      var mi = 0;
+      for (var k=1;k<3;k++) if (months[k].length < months[mi].length) mi = k;
+      var left = order[idx++];
+      months[mi].push(left); counts[left.sid] = (counts[left.sid] || 0) + 1;
+    }
+    // 2차: 달마다 2개가 될 때까지 '적게 편성된 것 → 싼 것' 순으로 채우기 (같은 조합 반복 피함)
+    var usedPairs = {};
+    months.forEach(function(arr){
+      if (arr.length >= 2) usedPairs[[arr[0].sid, arr[1].sid].sort().join('|')] = true;
+    });
+    for (var mm=0; mm<3; mm++){
+      var guard = 0;
+      while (months[mm].length < 2 && guard < 10){
+        guard++;
+        var inMonth = {};
+        months[mm].forEach(function(x){ inMonth[x.sid] = true; });
+        var cands = order.filter(function(x){ return !inMonth[x.sid]; });
+        cands.sort(function(a,b){ return (counts[a.sid] - counts[b.sid]) || (a.monthly - b.monthly); });
+        if (!cands.length) break;
+        if (months[mm].length === 1) {
+          var cur = months[mm][0].sid;
+          var fresh = cands.filter(function(x){ return !usedPairs[[cur, x.sid].sort().join('|')]; });
+          if (fresh.length) cands = fresh;
+        }
+        var pick = cands[0];
+        if (months[mm].length === 1) usedPairs[[months[mm][0].sid, pick.sid].sort().join('|')] = true;
+        months[mm].push(pick);
+        counts[pick.sid] = (counts[pick.sid] || 0) + 1;
+      }
+    }
+    var total3 = 0;
+    months.forEach(function(arr){ arr.forEach(function(i){ total3 += i.monthly; }); });
+    return { months:months, avg: Math.round(total3/3), total3: total3 };
+  }
+
+  function compute(){
+    var items = [];
+    SERVICES.forEach(function(s, si){
+      if (state.sel[s.id]) {
+        var t = tierOf(s.id, state.sel[s.id]);
+        items.push({ sid:s.id, svc:s, tier:t, monthly:t.monthly, annual:t.annual, order:si });
+      }
+    });
+    var n = items.length;
+    var monthlyTotal = 0;
+    for (var i=0;i<n;i++) monthlyTotal += items[i].monthly;
+
+    var byId = {};
+    items.forEach(function(it){ byId[it.sid] = it; });
+
+    function annualOf(it){ return it.annual ? it.annual : it.monthly * 12; }
+    function sumAnnual(list){ return list.reduce(function(a,x){ return a + annualOf(x); }, 0); }
+
+    // 묶음 이용권 옵션
+    var options = [];
+    options.push({ key:'none', label:'', annualTotal: sumAnnual(items), price:null, bundleIds:[], bundleTier:null });
+
+    if (byId.tving && byId.wavve) {
+      var hi = rankOf(byId.tving.tier.id) >= rankOf(byId.wavve.tier.id) ? byId.tving.tier.id : byId.wavve.tier.id;
+      if (DOUBLE[hi]) {
+        var others1 = items.filter(function(x){ return x.sid !== 'tving' && x.sid !== 'wavve'; });
+        options.push({ key:'double', label:'티빙+웨이브 더블 ' + tierOf('tving', hi).name, annualTotal: DOUBLE[hi]*12 + sumAnnual(others1), price: DOUBLE[hi], bundleIds:['tving','wavve'], bundleTier: hi });
+      }
+    }
+    if (byId.tving && byId.disney && byId.tving.tier.id === 'std' && byId.disney.tier.id === 'std') {
+      var others2 = items.filter(function(x){ return x.sid !== 'tving' && x.sid !== 'disney'; });
+      options.push({ key:'tvd', label:'티빙+디즈니+ 더블 스탠다드', annualTotal: TVD_PRICE*12 + sumAnnual(others2), price: TVD_PRICE, bundleIds:['tving','disney'], bundleTier:'std' });
+    }
+    if (byId.tving && byId.wavve && byId.disney &&
+        byId.tving.tier.id === 'std' && byId.wavve.tier.id === 'std' && byId.disney.tier.id === 'std') {
+      var others3 = items.filter(function(x){ return x.sid !== 'tving' && x.sid !== 'wavve' && x.sid !== 'disney'; });
+      options.push({ key:'pack3', label:'티빙+웨이브+디즈니+ 3 PACK', annualTotal: PACK3_PRICE*12 + sumAnnual(others3), price: PACK3_PRICE, bundleIds:['tving','wavve','disney'], bundleTier:'std' });
+    }
+
+    var best = options[0];
+    for (var oi=1; oi<options.length; oi++) if (options[oi].annualTotal < best.annualTotal) best = options[oi];
+
+    var smartAnnual = Math.round(best.annualTotal);
+    var smartMonthly = Math.round(best.annualTotal / 12);
+    var savingAnnual = monthlyTotal * 12 - smartAnnual;
+    var savingMonthly = monthlyTotal - smartMonthly;
+
+    // 묶음 절약 / 연간 절약 / 광고형·KT 잠재 절약 분해
+    var bundleMonthlySave = 0;
+    if (best.key !== 'none') {
+      var bundleMonthlySum = 0;
+      best.bundleIds.forEach(function(id){ bundleMonthlySum += byId[id].monthly; });
+      bundleMonthlySave = bundleMonthlySum - best.price;
+    }
+    var annualItems = items.filter(function(it){ return it.annual && best.bundleIds.indexOf(it.sid) === -1; });
+    var annualMonthlySave = annualItems.reduce(function(a,it){ return a + (it.monthly - it.annual/12); }, 0);
+
+    // 광고형 전환 잠재 절약
+    var adItems = [];
+    items.forEach(function(it){
+      var ad = adTierOf(it.svc);
+      if (ad && it.tier.id !== ad.id) {
+        adItems.push({ it:it, ad:ad, gap: it.monthly - ad.monthly });
+      }
+    });
+    var adPotential = adItems.reduce(function(a,x){ return a + x.gap; }, 0);
+
+    // KT 구독 잠재 절약
+    var ktItems = [];
+    items.forEach(function(it){
+      var map = KT[it.sid];
+      if (map && typeof map[it.tier.id] === 'number') {
+        var price = map[it.tier.id];
+        if (price < it.monthly) ktItems.push({ it:it, price:price, gap: it.monthly - price });
+      }
+    });
+    var ktTotal = ktItems.reduce(function(a,x){ return a + x.gap; }, 0);
+
+    // 돌려막기 플래너
+    var rot = buildPlanner(items);
+    var rotSavingMonthly = Math.max(0, monthlyTotal - rot.avg);
+
+    return {
+      items: items, n: n,
+      monthlyTotal: monthlyTotal,
+      smartAnnual: smartAnnual, smartMonthly: smartMonthly,
+      savingAnnual: savingAnnual, savingMonthly: savingMonthly,
+      best: best, bundleMonthlySave: bundleMonthlySave,
+      annualItems: annualItems, annualMonthlySave: annualMonthlySave,
+      adItems: adItems, adPotential: adPotential,
+      ktItems: ktItems, ktTotal: ktTotal,
+      rot: rot, rotSavingMonthly: rotSavingMonthly
+    };
+  }
+
+  /* ── OTT 카드 렌더 ─────────────── */
+  function buildServiceCards(){
+    var wrap = $('serviceList');
+    wrap.innerHTML = '';
+    SERVICES.forEach(function(s){
+      var card = document.createElement('article');
+      card.className = 'svc';
+      card.setAttribute('data-id', s.id);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'svc-main';
+      btn.setAttribute('aria-pressed', 'false');
+      btn.setAttribute('data-act', 'toggle');
+
+      var nameEl = document.createElement('span');
+      nameEl.className = 'svc-name';
+      nameEl.textContent = s.name;
+
+      var sumEl = document.createElement('span');
+      sumEl.className = 'svc-sum';
+
+      var mark = document.createElement('span');
+      mark.className = 'svc-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      mark.textContent = '✓';
+
+      btn.appendChild(nameEl); btn.appendChild(sumEl); btn.appendChild(mark);
+
+      var row = document.createElement('div');
+      row.className = 'tier-row';
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', s.name + ' 등급 선택');
+      row.hidden = true;
+
+      s.tiers.forEach(function(t){
+        var chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.setAttribute('data-act', 'tier');
+        chip.setAttribute('data-sid', s.id);
+        chip.setAttribute('data-tier', t.id);
+        chip.setAttribute('aria-pressed', 'false');
+        chip.appendChild(document.createTextNode(t.name));
+        var small = document.createElement('small');
+        small.textContent = won(t.monthly);
+        chip.appendChild(small);
+        row.appendChild(chip);
+      });
+
+      var note = document.createElement('p');
+      note.className = 'svc-note';
+      note.hidden = true;
+
+      card.appendChild(btn); card.appendChild(row); card.appendChild(note);
+      wrap.appendChild(card);
+    });
+
+    wrap.addEventListener('click', function(ev){
+      var el = ev.target.closest('[data-act]');
+      if (!el) return;
+      var card = el.closest('.svc');
+      var sid = card.getAttribute('data-id');
+      if (el.getAttribute('data-act') === 'toggle') {
+        if (state.sel[sid]) delete state.sel[sid];
+        else state.sel[sid] = BY_ID[sid].def;
+        saveState(); renderAll();
+      } else if (el.getAttribute('data-act') === 'tier') {
+        var tid = el.getAttribute('data-tier');
+        if (state.sel[sid] !== tid) { state.sel[sid] = tid; saveState(); renderAll(); }
+      }
+    });
+  }
+
+  function updateServiceCards(){
+    var cards = $('serviceList').querySelectorAll('.svc');
+    for (var i=0;i<cards.length;i++){
+      var card = cards[i];
+      var sid = card.getAttribute('data-id');
+      var s = BY_ID[sid];
+      var sel = state.sel[sid] || null;
+      var t = sel ? tierOf(sid, sel) : null;
+
+      card.classList.toggle('sel', !!sel);
+      var btn = card.querySelector('.svc-main');
+      btn.setAttribute('aria-pressed', sel ? 'true' : 'false');
+      btn.setAttribute('aria-label', s.name + (sel ? ' 선택 해제' : ' 선택'));
+
+      var sumEl = card.querySelector('.svc-sum');
+      if (sel) sumEl.textContent = t.short + ' ' + won(t.monthly);
+      else {
+        var prices = s.tiers.map(function(x){ return x.monthly; });
+        var min = Math.min.apply(null, prices), max = Math.max.apply(null, prices);
+        sumEl.textContent = (min === max) ? won(min) : ('월 ' + won(min) + '부터');
+      }
+
+      var row = card.querySelector('.tier-row');
+      row.hidden = !sel;
+      var chips = row.querySelectorAll('.chip');
+      for (var j=0;j<chips.length;j++){
+        chips[j].setAttribute('aria-pressed', chips[j].getAttribute('data-tier') === sel ? 'true' : 'false');
+      }
+      var note = card.querySelector('.svc-note');
+      note.hidden = !sel;
+      note.textContent = s.note;
+    }
+  }
+
+  /* ── 계산기 탭 렌더 ─────────────── */
+  function renderCalc(c){
+    var n = c.n;
+    $('rcCount').textContent = n + '개 선택';
+    $('rcNote').hidden = !state.isDefault;
+    if (state.isDefault) $('rcNote').textContent = '인기 3종(넷플릭스·티빙·웨이브)을 예시로 담아 뒀어요. 카드를 눌러 내 조합으로 바꿔 보세요.';
+
+    if (!n) {
+      $('rcNow').textContent = '—';
+      $('rcNowYear').textContent = 'OTT를 골라 주세요';
+      $('rcSmart').textContent = '—';
+      $('rcSmartYear').textContent = '고르면 바로 계산돼요';
+      var save0 = $('rcSave');
+      save0.className = 'rc-save idle';
+      save0.textContent = '보고 싶은 OTT를 아래에서 골라 보세요';
+
+      $('strat1Num').textContent = 'OTT를 고르면 계산해 드려요';
+      $('strat1Desc').textContent = ''; $('strat1List').innerHTML = '';
+      $('strat2Num').textContent = 'OTT를 고르면 계산해 드려요';
+      $('strat2Desc').textContent = ''; $('strat2Btn').hidden = true;
+      $('strat3Num').textContent = 'OTT를 고르면 확인해 드려요';
+      $('strat3Desc').textContent = ''; $('strat3List').innerHTML = '';
+
+      $('miniTxt').textContent = '보고 싶은 OTT를 골라 보세요';
+      return;
+    }
+
+    // 상단 비교
+    $('rcNow').textContent = won(c.monthlyTotal);
+    $('rcNowYear').textContent = '연 ' + won(c.monthlyTotal * 12) + ' · 월간 결제 기준';
+    $('rcSmart').textContent = won(c.smartMonthly);
+    $('rcSmartYear').textContent = '연 ' + won(c.smartAnnual) + ' · 연간·묶음 이용권 기준';
+    var saveEl = $('rcSave');
+    if (c.savingMonthly > 0) {
+      saveEl.className = 'rc-save';
+      saveEl.textContent = '월 ' + won(c.savingMonthly) + ' · 연 ' + won(c.savingAnnual) + ' 절약';
+    } else {
+      saveEl.className = 'rc-save idle';
+      saveEl.textContent = '이미 알뜰한 조합이에요. 지금 조합 그대로 가도 좋아요!';
+    }
+
+    // ① 광고형 · 연간
+    var s1num = '';
+    if (c.annualMonthlySave > 0.5) {
+      s1num = '연간 결제로 월 <b>' + won(Math.round(c.annualMonthlySave)) + '</b> 절약';
+    } else if (c.best.key !== 'none' && c.bundleMonthlySave > 0) {
+      s1num = '묶음 이용권으로 이미 월 <b>' + won(Math.round(c.bundleMonthlySave)) + '</b> 절약 중';
+    } else {
+      s1num = '고른 등급은 연간·묶음 할인 대상이 아니에요';
+    }
+    if (c.adPotential > 0) s1num += '<small>광고형으로 내리면 월 최대 <b>' + won(c.adPotential) + '</b> 더 절약</small>';
+    $('strat1Num').innerHTML = s1num;
+
+    var s1parts = [];
+    if (c.annualItems.length) {
+      s1parts.push('연간권은 1년을 다 볼 때만 이득이에요. 중도 해지하면 할인 전 정가 기준으로 정산해요.');
+    } else {
+      s1parts.push('연간 요금제가 있는 서비스는 티빙·웨이브·디즈니+예요. 10개월 넘게 볼 거면 연간이 이득!');
+    }
+    $('strat1Desc').textContent = s1parts.join(' ');
+
+    var html1 = '';
+    if (c.best.key !== 'none' && c.bundleMonthlySave > 0) {
+      html1 += '<li><b>묶음 이용권 · ' + c.best.label + '</b><span>' + won(c.best.price) + ' / 따로보다 월 ' + won(Math.round(c.bundleMonthlySave)) + '↓</span></li>';
+    }
+    c.annualItems.forEach(function(it){
+      html1 += '<li><b>' + labelOf(it.svc, it.tier) + '</b><span>' + won(it.tier.monthly) + ' → 월 ' + won(it.annual/12) + '</span></li>';
+    });
+    c.adItems.forEach(function(x){
+      html1 += '<li><b>' + labelOf(x.it.svc, x.it.tier) + ' → ' + x.ad.name + '</b><span>월 ' + won(x.gap) + ' 차이</span></li>';
+    });
+    $('strat1List').innerHTML = html1;
+
+    // ② 돌려막기
+    if (n >= 3) {
+      $('strat2Num').innerHTML = '돌려 막으면 월 평균 <b>' + won(c.rot.avg) + '</b><small>지금 ' + won(c.monthlyTotal) + ' → 월 ' + won(c.rotSavingMonthly) + ' · 연 ' + won(c.rotSavingMonthly * 12) + ' 절약</small>';
+      $('strat2Desc').textContent = '고른 ' + n + '개를 한꺼번에 보지 않고, 3개월에 걸쳐 매달 1~2개씩만 결제하는 플랜이에요. 결제일 전에 해지 예약하면 이미 결제한 기간은 끝까지 볼 수 있어요.';
+      $('strat2Btn').hidden = false;
+    } else {
+      $('strat2Num').textContent = '이미 2개 이하라 돌려막기 절약 여지가 없어요';
+      $('strat2Desc').textContent = '3개 이상 고르면 3개월 로테이션 플래너가 자동으로 만들어져요. 지금은 가볍게 쓰고 있네요!';
+      $('strat2Btn').hidden = true;
+    }
+
+    // ③ KT 구독
+    if (c.ktItems.length) {
+      $('strat3Num').innerHTML = 'KT 구독으로 월 최대 <b>' + won(c.ktTotal) + '</b> 더 절약';
+      $('strat3Desc').textContent = '요금제는 그대로 두고 KT 구독 부가서비스로 옮기는 경우예요. 초이스 요금제(월 90,000원~)는 OTT 1개가 요금제에 포함돼요. 최종 금액·가입 조건은 KT 앱 또는 매장에서 확인해 주세요.';
+    } else {
+      $('strat3Num').textContent = 'KT 구독 할인 대상은 따로 확인해 보세요';
+      $('strat3Desc').textContent = '고른 OTT 중 확인된 KT 구독 할인 상품이 없어요. KT 초이스 요금제(월 90,000원~)는 넷플릭스 광고형·디즈니+ 스탠다드·유튜브 프리미엄 라이트 등을 포함해요.';
+    }
+    var html3 = '';
+    c.ktItems.forEach(function(x){
+      html3 += '<li><b>' + labelOf(x.it.svc, x.it.tier) + '</b><span>' + won(x.it.tier.monthly) + ' → ' + won(x.price) + '</span></li>';
+    });
+    var noKt = c.items.filter(function(it){ return KT_UNAVAILABLE[it.sid]; });
+    if (noKt.length && c.ktItems.length) {
+      html3 += '<li><b>' + noKt.map(function(x){ return x.svc.name; }).join(' · ') + '</b><span>확인된 KT 할인 없음</span></li>';
+    }
+    $('strat3List').innerHTML = html3;
+
+    // 미니바
+    if (c.savingMonthly > 0) {
+      $('miniTxt').innerHTML = '월 <b>' + won(c.savingMonthly) + '</b> · 연 <b>' + won(c.savingAnnual) + '</b> 절약';
+    } else {
+      $('miniTxt').textContent = '이미 알뜰한 조합이에요';
+    }
+  }
+
+  /* ── 공유 문구 ─────────────── */
+  function makeShareText(c){
+    if (!c.n) {
+      return '나는 OTT 이렇게 줄였어!\n보고 싶은 OTT를 골라 나만의 절약 영수증을 만들어 보세요.\n' + PAGES_URL;
+    }
+    var lines = [
+      '나는 OTT 이렇게 줄였어! 🎬',
+      '지금 그대로 월 ' + won(c.monthlyTotal) + ' → 스마트 조합 월 ' + won(c.smartMonthly),
+      '월 ' + won(c.savingMonthly) + ' · 연 ' + won(c.savingAnnual) + ' 절약',
+      '· ' + c.items.map(function(it){ return labelOf(it.svc, it.tier); }).join(' · '),
+      '내 조합도 계산해 보기 → ' + PAGES_URL
+    ];
+    return lines.join('\n');
+  }
+
+  /* ── 스마트 탭: 플래너 ─────────────── */
+  function renderPlanner(c){
+    var box = $('plannerBody');
+    var sub = $('plannerSub');
+    if (!c.n) {
+      sub.textContent = '고른 OTT가 있으면 3개월 로테이션 플랜을 자동으로 짜 드려요.';
+      box.innerHTML = '<p class="empty">아직 고른 OTT가 없어요.<button class="linkbtn" id="goCalc1" type="button">계산기에서 OTT 고르기</button></p>';
+      var b1 = $('goCalc1');
+      if (b1) b1.addEventListener('click', function(){ setTab('calc'); window.scrollTo(0,0); });
+      return;
+    }
+    if (c.n <= 2) {
+      sub.textContent = '고른 OTT가 2개 이하라 매달 그대로 봐도 가벼워요. 3개 이상 고르면 매달 1~2개씩 나눠 보는 플랜을 자동으로 짜 드려요.';
+    } else {
+      sub.textContent = '고른 OTT를 매달 1~2개씩 나눠 배치했어요. 이번 달 결제일 전에 해지 예약하면 다음 달 요금이 빠지지 않아요.';
+    }
+
+    var monthNames = ['1개월 차', '2개월 차', '3개월 차'];
+    var html = '';
+    c.rot.months.forEach(function(arr, idx){
+      var cost = 0;
+      arr.forEach(function(it){ cost += it.monthly; });
+      html += '<div class="month" data-month="' + (idx+1) + '">';
+      html += '<div class="month-head"><span>' + monthNames[idx] + '</span><b>월 ' + won(cost) + '</b></div>';
+      html += '<div class="month-items">';
+      arr.forEach(function(it){
+        html += '<span class="pill">' + labelOf(it.svc, it.tier) + '</span>';
+      });
+      html += '</div>';
+      html += '<p class="month-tip">이 달 시작 전에 해지 예약 → 이미 결제한 기간은 끝까지 보고 다음 달 조합으로 넘어가요.</p>';
+      html += '</div>';
+    });
+
+    var baseline3 = c.monthlyTotal * 3;
+    if (c.n <= 2) {
+      html += '<div class="plan-total">';
+      html += '<div class="line"><span>지금처럼 매달 보기</span><span>3개월 ' + won(baseline3) + '</span></div>';
+      html += '<b>돌려막기 절약 여지 없음 — 지금 조합 그대로 가세요</b>';
+      html += '</div>';
+    } else {
+      html += '<div class="plan-total">';
+      html += '<div class="line"><span>지금처럼 매달 다 보면</span><span>3개월 ' + won(baseline3) + '</span></div>';
+      html += '<div class="line"><span>이 플랜으로 돌려 보면</span><span>3개월 ' + won(c.rot.total3) + ' · 월 평균 ' + won(c.rot.avg) + '</span></div>';
+      html += '<b>' + won(baseline3 - c.rot.total3) + ' 절약 · 월 ' + won(c.rotSavingMonthly) + ' (연 ' + won(c.rotSavingMonthly * 12) + ')</b>';
+      html += '</div>';
+    }
+    if (c.n === 7) html += '<p class="be-foot">고른 OTT가 7개라 1개월 차에만 3개가 들어갔어요. 한 달에 3개는 부담되면 2개는 다음 달로 미뤄도 돼요.</p>';
+    box.innerHTML = html;
+  }
+
+  /* ── 스마트 탭: 손익분기 ─────────────── */
+  function adRowHtml(svc, tier){
+    var ad = adTierOf(svc);
+    if (!ad) {
+      return '<div class="be-row"><div class="be-main"><b>' + labelOf(svc, tier) + '</b> ' + won(tier.monthly) + '<small>광고형 등급 없음</small></div><div class="be-gap mute">광고형 선택지 없음</div></div>';
+    }
+    if (tier.id === ad.id) {
+      var std = null;
+      for (var i=0;i<svc.tiers.length;i++) if (svc.tiers[i].id === 'std') std = svc.tiers[i];
+      if (!std) {
+        for (var j=0;j<svc.tiers.length;j++) if (!svc.tiers[j].ad && (!std || svc.tiers[j].monthly < std.monthly)) std = svc.tiers[j];
+      }
+      if (std && std.monthly > ad.monthly) {
+        var gapAd = std.monthly - ad.monthly;
+        return '<div class="be-row"><div class="be-main"><b>' + svc.name + '</b> ' + ad.name + ' 사용 중<small>' + (ad.desc || '광고 포함') + ' · ' + std.name + ' ' + won(std.monthly) + '</small></div><div class="be-gap">' + std.short + ' 대비 월 ' + won(gapAd) + '<small>연 ' + won(gapAd*12) + ' 절약 중</small></div></div>';
+      }
+      return '<div class="be-row"><div class="be-main"><b>' + svc.name + '</b> ' + ad.name + ' 사용 중<small>' + (ad.desc || '광고 포함') + '</small></div><div class="be-gap mute">가장 저렴한 등급</div></div>';
+    }
+    var gap = tier.monthly - ad.monthly;
+    return '<div class="be-row"><div class="be-main"><b>' + labelOf(svc, tier) + '</b> ' + won(tier.monthly) + ' → ' + ad.name + ' ' + won(ad.monthly) + '<small>' + (ad.desc || '광고 포함') + '</small></div><div class="be-gap">월 ' + won(gap) + '<small>연 ' + won(gap*12) + ' 차이</small></div></div>';
+  }
+
+  function annualRowHtml(svc, tier){
+    if (!tier.annual) {
+      return '<div class="be-row"><div class="be-main"><b>' + labelOf(svc, tier) + '</b> ' + won(tier.monthly) + '<small>선택한 등급은 연간 요금제 없음</small></div><div class="be-gap mute">월간 결제만</div></div>';
+    }
+    var yearMonthly = tier.monthly * 12;
+    var gap = yearMonthly - tier.annual;
+    var months = Math.ceil(tier.annual / tier.monthly - 1e-9);
+    return '<div class="be-row"><div class="be-main"><b>' + labelOf(svc, tier) + '</b> 연간 ' + won(tier.annual) + '<small>월 환산 ' + won(tier.annual/12) + ' · 월간 12개월 ' + won(yearMonthly) + '</small></div><div class="be-gap">연 ' + won(gap) + ' 절약<small>' + months + '개월 넘게 보면 이득</small></div></div>';
+  }
+
+  function renderBreakeven(c){
+    var adBox = $('adRows'), anBox = $('annualRows');
+    if (c.n) {
+      var ah = '', nh = '';
+      c.items.forEach(function(it){
+        ah += adRowHtml(it.svc, it.tier);
+        nh += annualRowHtml(it.svc, it.tier);
+      });
+      adBox.innerHTML = ah;
+      anBox.innerHTML = nh;
+      return;
+    }
+    // 아무것도 고르지 않았을 때: 대표 등급 기준 안내
+    var ah2 = '';
+    ['netflix','tving','wavve','disney'].forEach(function(id){
+      var s = BY_ID[id];
+      ah2 += adRowHtml(s, tierOf(id, s.def));
+    });
+    adBox.innerHTML = ah2 + '<p class="be-foot">OTT를 고르면 내가 선택한 등급 기준으로 다시 계산돼요.</p>';
+
+    var nh2 = '';
+    ['tving','wavve','disney'].forEach(function(id){
+      var s = BY_ID[id];
+      s.tiers.forEach(function(t){ if (t.annual) nh2 += annualRowHtml(s, t); });
+    });
+    anBox.innerHTML = nh2;
+  }
+
+  /* ── 영수증 캔버스 ─────────────── */
+  function roundRect(ctx, x, y, w, h, r){
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+  }
+  function dashed(ctx, x1, y, x2, color){
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y);
+    ctx.lineTo(x2, y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function wrapLines(ctx, text, maxWidth){
+    var words = text.split(' ');
+    var lines = [], line = '';
+    for (var i=0;i<words.length;i++){
+      var t = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(t).width > maxWidth && line) { lines.push(line); line = words[i]; }
+      else line = t;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function drawReceipt(c){
+    var W = 1080, H = 1350;
+    var cv = $('receiptCanvas');
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+
+    // 바탕
+    ctx.fillStyle = '#12151A';
+    ctx.fillRect(0, 0, W, H);
+
+    // 종이
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.35)';
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetY = 12;
+    ctx.fillStyle = '#FFFDF8';
+    roundRect(ctx, 64, 54, 952, 1242, 36);
+    ctx.fill();
+    ctx.restore();
+
+    var L = 122, R = 958;
+    function F(w, s){ return w + ' ' + s + 'px Pretendard, "Noto Sans KR", "Noto Sans CJK KR", "Apple SD Gothic Neo", sans-serif'; }
+
+    ctx.textBaseline = 'alphabetic';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#5E6570';
+    ctx.font = F(600, 29);
+    ctx.fillText('KT 제일서비스통신 신방점 · 2026-12-27 기준', L, 134);
+
+    ctx.fillStyle = '#157A56';
+    ctx.font = F(800, 34);
+    ctx.fillText('OTT 절약 영수증', L, 198);
+
+    ctx.fillStyle = '#14171C';
+    ctx.font = F(800, 64);
+    ctx.fillText('나는 OTT 이렇게 줄였어!', L, 282);
+
+    dashed(ctx, L, 322, R, '#C9CED6');
+
+    // 항목
+    var items = c.items;
+    var cnt = items.length;
+    var rowH = cnt >= 7 ? 46 : (cnt === 6 ? 52 : (cnt === 5 ? 58 : 64));
+    var fs = cnt >= 7 ? 31 : 35;
+    var y = 322 + 50;
+    items.forEach(function(it){
+      ctx.font = F(700, fs);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#1E2228';
+      ctx.fillText(labelOf(it.svc, it.tier), L, y);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#14171C';
+      ctx.fillText(won(it.monthly), R, y);
+      y += rowH;
+    });
+    var lineY = y - rowH + 30;
+    dashed(ctx, L, lineY, R, '#C9CED6');
+
+    // 합계
+    var ty = lineY + 48;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#5E6570';
+    ctx.font = F(600, 32);
+    ctx.fillText('지금 그대로 월', L, ty);
+    ctx.textAlign = 'right';
+    ctx.font = F(700, 40);
+    ctx.fillText(won(c.monthlyTotal), R, ty);
+
+    ty += 54;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#14171C';
+    ctx.font = F(700, 32);
+    ctx.fillText('스마트 절약 조합 월', L, ty);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#157A56';
+    ctx.font = F(800, 48);
+    ctx.fillText(won(c.smartMonthly), R, ty);
+
+    // 절약 금액 박스
+    ty += 28;
+    var boxY = ty, boxH = 108;
+    ctx.fillStyle = '#E3F2EC';
+    roundRect(ctx, L, boxY, R - L, boxH, 22);
+    ctx.fill();
+    ctx.fillStyle = '#0C4E37';
+    ctx.textAlign = 'center';
+    ctx.font = F(800, 46);
+    ctx.fillText('월 ' + won(c.savingMonthly) + ' · 연 ' + won(c.savingAnnual) + ' 절약', (L + R) / 2, boxY + 68);
+
+    // 분해 문구
+    ty = boxY + boxH + 38;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#5E6570';
+    ctx.font = F(600, 28);
+    var lines = [];
+    if (c.best.key !== 'none' && c.bundleMonthlySave > 0) {
+      lines.push('묶음 이용권: ' + c.best.label + ' ' + won(c.best.price) + ' (따로 보다 월 ' + won(c.bundleMonthlySave) + ' 절약)');
+    }
+    if (c.annualMonthlySave > 0.5) {
+      lines.push('연간 결제 전환: ' + c.annualItems.length + '개 서비스 월 ' + won(Math.round(c.annualMonthlySave)) + ' 절약');
+    }
+    if (c.n >= 3 && c.rotSavingMonthly > 0) {
+      lines.push('돌려막기 3개월 플랜: 월 평균 ' + won(c.rot.avg) + ' (월 ' + won(c.rotSavingMonthly) + ' 절약)');
+    }
+    var extra = [];
+    if (c.adPotential > 0) extra.push('광고형 전환 시 월 최대 ' + won(c.adPotential) + ' 더');
+    if (c.ktTotal > 0) extra.push('KT 구독 시 월 최대 ' + won(c.ktTotal) + ' 더');
+    if (extra.length) lines.push(extra.join(' · '));
+    if (!lines.length) lines.push('지금 조합이 이미 알뜰해요!');
+
+    var maxW = R - L;
+    var yDraw = ty;
+    for (var li = 0; li < lines.length && yDraw < 1140; li++) {
+      var wl = wrapLines(ctx, lines[li], maxW);
+      for (var wi = 0; wi < wl.length && yDraw < 1140; wi++) {
+        ctx.fillText(wl[wi], L, yDraw);
+        yDraw += 33;
+      }
+      yDraw += 4;
+    }
+
+    // 하단 고지 (필수 문구)
+    var disc = '2026-12-27 공식 안내 기준 · 요금은 변동될 수 있어 최종 확인은 각 앱에서 해 주세요';
+    ctx.font = F(500, 23);
+    ctx.fillStyle = '#7C838E';
+    var dl = wrapLines(ctx, disc, maxW);
+    var fy = 1258;
+    for (var d = dl.length - 1; d >= 0; d--) {
+      ctx.fillText(dl[d], L, fy);
+      fy -= 32;
+    }
+    fy -= 6;
+    ctx.fillStyle = '#157A56';
+    ctx.font = F(700, 26);
+    ctx.fillText('내 조합도 계산해 보기 → giantstar5772-dev.github.io/ott-smart-calc', L, fy);
+  }
+
+  /* ── 탭 전환 ─────────────── */
+  function setTab(tab){
+    var calc = tab === 'calc';
+    $('tab-calc').setAttribute('aria-selected', calc ? 'true' : 'false');
+    $('tab-tips').setAttribute('aria-selected', calc ? 'false' : 'true');
+    $('tab-calc').setAttribute('tabindex', calc ? '0' : '-1');
+    $('tab-tips').setAttribute('tabindex', calc ? '-1' : '0');
+    $('panel-calc').hidden = !calc;
+    $('panel-tips').hidden = calc;
+    $('miniBar').hidden = !calc;
+    try { sessionStorage.setItem(SS + 'tab', tab); } catch(e){}
+  }
+
+  /* ── 전체 렌더 ─────────────── */
+  function renderAll(){
+    updateServiceCards();
+    var c = compute();
+    renderCalc(c);
+    renderPlanner(c);
+    renderBreakeven(c);
+    $('shareText').value = makeShareText(c);
+    window.__ottLast = c;
+  }
+
+  /* ── 검색 링크 ─────────────── */
+  function updateSearch(){
+    var input = $('titleInput');
+    var q = input.value.trim();
+    var kino = $('linkKino'), jw = $('linkJW'), hint = $('searchHint');
+    if (q) {
+      kino.href = 'https://m.kinolights.com/search?keyword=' + encodeURIComponent(q);
+      jw.href = 'https://www.justwatch.com/kr/' + encodeURIComponent('검색') + '?q=' + encodeURIComponent(q);
+      hint.textContent = '‘' + q + '’ 검색 결과로 열려요 (새 창)';
+    } else {
+      kino.href = 'https://m.kinolights.com/';
+      jw.href = 'https://www.justwatch.com/kr';
+      hint.textContent = '작품 제목을 입력하면 검색 결과로 바로 열려요';
+    }
+  }
+
+  /* ── 초기화 ─────────────── */
+  function init(){
+    loadState();
+    buildServiceCards();
+
+    // 탭
+    $('tab-calc').addEventListener('click', function(){ setTab('calc'); });
+    $('tab-tips').addEventListener('click', function(){ setTab('tips'); });
+    $('tab-calc').addEventListener('keydown', function(ev){ if (ev.key === 'ArrowRight') { setTab('tips'); $('tab-tips').focus(); } });
+    $('tab-tips').addEventListener('keydown', function(ev){ if (ev.key === 'ArrowLeft') { setTab('calc'); $('tab-calc').focus(); } });
+
+    var savedTab = 'calc';
+    try { savedTab = sessionStorage.getItem(SS + 'tab') || 'calc'; } catch(e){}
+    setTab(savedTab === 'tips' ? 'tips' : 'calc');
+
+    // 전략 2 → 스마트 탭 플래너로
+    $('strat2Btn').addEventListener('click', function(){
+      setTab('tips');
+      window.scrollTo(0, 0);
+      var pc = $('plannerCard');
+      if (pc && pc.scrollIntoView) pc.scrollIntoView({ behavior:'smooth', block:'start' });
+    });
+
+    // 미니바 → 영수증으로
+    $('miniBtn').addEventListener('click', function(){
+      var rc = $('receiptCard');
+      if (rc && rc.scrollIntoView) rc.scrollIntoView({ behavior:'smooth', block:'start' });
+    });
+
+    // 영수증
+    $('receiptBtn').addEventListener('click', function(){
+      var c = compute();
+      var st = $('receiptStatus');
+      if (!c.n) { st.textContent = '먼저 보고 싶은 OTT를 골라 주세요.'; return; }
+      drawReceipt(c);
+      $('receiptWrap').hidden = false;
+      var dl = $('dlLink');
+      dl.href = $('receiptCanvas').toDataURL('image/png');
+      dl.setAttribute('download', 'ott_smart_receipt_1227.png');
+      dl.hidden = false;
+      try { dl.click(); } catch(e){}
+      st.textContent = '영수증이 준비됐어요. 저장창이 안 뜨면 아래 ‘이미지 다시 저장하기’를 눌러 주세요.';
+      if ($('receiptWrap').scrollIntoView) $('receiptWrap').scrollIntoView({ behavior:'smooth', block:'center' });
+    });
+
+    // 공유 문구 복사
+    $('copyShareBtn').addEventListener('click', function(){
+      var ta = $('shareText');
+      var st = $('copyStatus');
+      function ok(){ st.textContent = '공유 문구를 복사했어요. 카톡·밴드에 붙여 넣어 보세요!'; }
+      function fallback(){
+        try {
+          ta.focus(); ta.select(); ta.setSelectionRange(0, ta.value.length);
+          var done = document.execCommand('copy');
+          if (done) ok(); else st.textContent = '복사가 안 되면 문구를 길게 눌러 전체 선택해 주세요.';
+        } catch(e){ st.textContent = '복사가 안 되면 문구를 길게 눌러 전체 선택해 주세요.'; }
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(ta.value).then(ok, fallback);
+      } else fallback();
+    });
+
+    // 작품 검색
+    var input = $('titleInput');
+    try { input.value = localStorage.getItem(LS + 'title') || ''; } catch(e){}
+    updateSearch();
+    input.addEventListener('input', function(){
+      updateSearch();
+      try { localStorage.setItem(LS + 'title', input.value.trim()); } catch(e){}
+    });
+
+    renderAll();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>
