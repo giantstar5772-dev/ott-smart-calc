@@ -321,6 +321,23 @@ h1{
 .disclaimer{
   margin:18px 4px 0;font-size:.76rem;line-height:1.55;color:var(--quiet);text-align:center;
 }
+.stale{
+  margin:8px 4px 0;padding:10px 12px;border-radius:12px;
+  background:var(--accent-soft);color:var(--accent-ink);
+  font-size:.78rem;font-weight:700;line-height:1.5;text-align:center;
+}
+.foot{
+  margin:18px 2px 0;display:grid;gap:5px;
+  font-size:.78rem;line-height:1.55;color:var(--quiet);text-align:center;
+}
+.foot p{margin:0;}
+.foot .hub{
+  display:flex;align-items:center;justify-content:center;
+  margin-top:8px;min-height:46px;padding:10px 14px;
+  border-radius:14px;background:var(--fill);border:1px solid var(--line);
+  color:var(--text);font-size:.85rem;font-weight:800;text-decoration:none;
+}
+.foot .hub:active{background:var(--accent-soft);}
 
 /* ── 하단 고정 미니바 ─────────────────────────────── */
 .mini-bar{
@@ -533,6 +550,12 @@ h1{
   </section>
 
   <p class="disclaimer">2026-12-27 공식 안내 기준 · 요금은 변동될 수 있어 최종 확인은 각 앱에서 해 주세요</p>
+  <p class="stale" id="staleBadge" hidden></p>
+  <footer class="foot">
+    <p>KT 제일서비스통신 신방점 · 충남 천안시 동남구 서부대로 245 (새말빌딩) 1층</p>
+    <p>월~토 10:00~19:30 · 일 10:30~19:00 · 041-571-0001</p>
+    <a class="hub" href="https://pickle.com/m/IfDibv4v2rQlvvcDT-YB-g">신방점 통합 허브 · 무료 도구 모음 열기</a>
+  </footer>
 </div>
 
 <div class="mini-bar" id="miniBar" aria-live="polite">
@@ -567,7 +590,7 @@ h1{
         { id:'prem',  name:'프리미엄',       short:'프리미엄', monthly:17000, annual:169000 }
       ] },
     { id:'wavve', name:'웨이브', def:'std',
-      note:'웹 결제 기준 · 12월 한정 12개월권 세일(~12/31): 광고형 49,900 · 스탠다드 77,000 · 프리미엄 99,000원',
+      note:'웹 결제 기준 · 12개월권 등 할인은 웨이브 앱/웹에서 확인하세요 (요금은 변동될 수 있음)',
       tiers:[
         { id:'ad',    name:'광고형 스탠다드', short:'광고형',   monthly:5500,  annual:null,   ad:true },
         { id:'basic', name:'베이직',         short:'베이직',   monthly:7900,  annual:79000 },
@@ -1447,6 +1470,18 @@ h1{
 
     renderAll();
   }
+
+  /* 기준일 경과 안내 — 확인일(2026-12-27)에서 14일이 지나면 요금 재확인 배지 */
+  (function(){
+    try{
+      var base = new Date(2026, 11, 27).getTime();
+      var days = Math.floor((Date.now() - base) / 86400000);
+      if (days >= 14){
+        var el = document.getElementById('staleBadge');
+        if (el){ el.hidden = false; el.textContent = '요금 기준일(2026-12-27)로부터 ' + days + '일 지났어요 · 결제 전 각 OTT 앱·KT 공식 안내에서 요금을 꼭 재확인하세요'; }
+      }
+    }catch(e){}
+  })();
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
